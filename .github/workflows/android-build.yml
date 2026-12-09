@@ -26,13 +26,31 @@ jobs:
 
       - name: Set Up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: true
 
       - name: Accept Android SDK Licenses & Install SDK Components
+        shell: bash
         run: |
-          set -o pipefail
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
-          sdkmanager --install "platforms;android-36.1" || true
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+
+          YES_INPUT="$(printf 'y\n%.0s' {1..50})"
+
+          # Non-interactively accept all Android SDK licenses (here-string avoids SIGPIPE under pipefail)
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses <<< "$YES_INPUT"
+
+          # Install required Android 16 (API 36 / 36.1) SDK components non-interactively
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" <<< "$YES_INPUT" || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platforms;android-36.1" <<< "$YES_INPUT" || true
+
+          # Re-accept any licenses introduced by newly installed SDK packages
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses <<< "$YES_INPUT"
+          ls -la "$SDK_ROOT/licenses"
 
       - name: Configure Gradle
         uses: gradle/actions/setup-gradle@v4
