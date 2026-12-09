@@ -1,21 +1,25 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# V60 Cinema Pro - ProGuard / R8 Rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep Kotlin metadata and coroutines internals
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,SourceFile,LineNumberTable
+-keepclassmembers class kotlinx.coroutines.** {
+    volatile <fields>;
+}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep ML Kit Selfie Segmentation & Vision classes
+-keep class com.google.mlkit.** { *; }
+-dontwarn com.google.mlkit.**
+-dontwarn com.google.android.gms.**
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep DataStore Preferences & ExifInterface
+-keep class androidx.datastore.** { *; }
+-keep class androidx.exifinterface.** { *; }
+
+# Keep Coil image loader components
+-keep class coil.** { *; }
+-dontwarn coil.**
+
+# Keep native OpenGL / MediaCodec / Camera2 entry points inside our app
+-keepclassmembers class com.example.camera.** { *; }
+-keepclassmembers class com.example.filters.** { *; }
+-keepclassmembers class com.example.video.** { *; }

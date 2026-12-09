@@ -1,0 +1,112 @@
+name: Android APK Build
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Build V60 Cinema Pro Debug APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set Up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses & Install SDK Components
+        run: |
+          set -o pipefail
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+          sdkmanager --install "platforms;android-36.1" || true
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Gradle Wrapper Is Executable
+        run: chmod +x ./gradlew
+
+      - name: Prepare Debug Signing Keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+              echo "Restored debug.keystore from debug.keystore.base64"
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+              echo "Generated fresh debug.keystore"
+            fi
+          fi
+
+      - name: Run Gradle Clean
+        run: ./gradlew clean --no-daemon --stacktrace
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Verify Generated Debug APK
+        id: verify_apk
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "$APK_PATH" ]; then
+            echo "::error::Build failed — expected APK not found or empty at $APK_PATH"
+            exit 1
+          fi
+
+          APK_SIZE=$(du -h "$APK_PATH" | cut -f1)
+          APK_SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$APK_SIZE" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## Build Succeeded — V60 Cinema Pro Debug APK"
+            echo ""
+            echo "| Property | Value |"
+            echo "| --- | --- |"
+            echo "| Artifact Name | \`Android-APK\` |"
+            echo "| APK Path | \`$APK_PATH\` |"
+            echo "| File Size | $APK_SIZE |"
+            echo "| SHA-256 | \`$APK_SHA256\` |"
+            echo "| Retention | 14 days |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Downloadable APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Report Build Failure Summary
+        if: failure()
+        run: |
+          {
+            echo "## Build Failed — V60 Cinema Pro"
+            echo ""
+            echo "The Gradle build did not produce a valid APK. Expand the **Build Debug APK** step above to inspect the exact compiler, dependency, manifest, or SDK error."
+          } >> "$GITHUB_STEP_SUMMARY"

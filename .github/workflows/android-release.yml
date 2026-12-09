@@ -1,0 +1,160 @@
+name: Android GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag name (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+      build_type:
+        description: 'APK build variant to attach (release requires signing secrets)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    name: Build & Publish V60 Cinema Pro Release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Determine Release Tag & Variant
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.release_tag }}"
+            VARIANT="${{ inputs.build_type }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+            VARIANT="debug"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "variant=$VARIANT" >> "$GITHUB_OUTPUT"
+
+      - name: Set Up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set Up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses & Install SDK Components
+        run: |
+          set -o pipefail
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+          sdkmanager --install "platforms;android-36.1" || true
+
+      - name: Configure Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Gradle Wrapper Is Executable
+        run: chmod +x ./gradlew
+
+      - name: Prepare Debug Keystore (Debug Variant)
+        if: steps.meta.outputs.variant == 'debug'
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Prepare Release Keystore From Secrets (Release Variant)
+        if: steps.meta.outputs.variant == 'release'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Release builds require KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD repository secrets."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+
+      - name: Build Debug APK
+        if: steps.meta.outputs.variant == 'debug'
+        run: ./gradlew clean assembleDebug --no-daemon --stacktrace
+
+      - name: Build Signed Release APK
+        if: steps.meta.outputs.variant == 'release'
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/upload-keystore.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew clean assembleRelease --no-daemon --stacktrace
+
+      - name: Clean Up Temporary Release Keystore
+        if: always() && steps.meta.outputs.variant == 'release'
+        run: rm -f "$RUNNER_TEMP/upload-keystore.jks"
+
+      - name: Verify & Stage Release APK
+        id: verify
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VARIANT="${{ steps.meta.outputs.variant }}"
+          if [ "$VARIANT" = "release" ]; then
+            SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          else
+            SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          fi
+
+          if [ ! -s "$SRC_APK" ]; then
+            echo "::error::Expected APK missing or empty at $SRC_APK"
+            exit 1
+          fi
+
+          DEST_APK="V60-Cinema-Pro-${TAG}-${VARIANT}.apk"
+          cp "$SRC_APK" "$DEST_APK"
+          SHA256=$(sha256sum "$DEST_APK" | awk '{print $1}')
+          echo "apk_file=$DEST_APK" >> "$GITHUB_OUTPUT"
+          echo "apk_sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Release Artifact Backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-APK-${{ steps.meta.outputs.tag }}
+          path: ${{ steps.verify.outputs.apk_file }}
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: V60 Cinema Pro ${{ steps.meta.outputs.tag }}
+          body: |
+            ### V60 Cinema Pro (${{ steps.meta.outputs.tag }})
+            - **Target Device**: Vivo V60e (V2513) / Android 16 (compatible with Android 7.0+)
+            - **Build Variant**: `${{ steps.meta.outputs.variant }}`
+            - **SHA-256**: `${{ steps.verify.outputs.apk_sha256 }}`
+          files: |
+            ${{ steps.verify.outputs.apk_file }}
+          generate_release_notes: true
