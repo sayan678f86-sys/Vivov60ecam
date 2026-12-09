@@ -1,0 +1,30 @@
+<resources>
+    <string name="app_name">V60 Cinema Pro</string>
+    <string name="brand_subtitle">Vivo V60e (V2513) Cinema Engine</string>
+    <string name="permission_title">Camera &amp; Microphone Access</string>
+    <string name="permission_rationale">V60 Cinema Pro requires direct access to the Camera2 hardware pipeline and microphone for native photo capture, 4K video recording, manual exposure, and synchronized AAC audio.</string>
+    <string name="permission_grant_button">Enable Camera &amp; Audio</string>
+    <string name="permission_open_settings">Open App Settings</string>
+    <string name="nav_camera">Camera</string>
+    <string name="nav_gallery">Gallery</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_capabilities">Device Capability Report</string>
+    <string name="cd_flash_toggle">Toggle Flash Mode</string>
+    <string name="cd_hdr_toggle">Toggle HDR</string>
+    <string name="cd_grid_toggle">Toggle Composition Grid</string>
+    <string name="cd_settings_open">Open Settings</string>
+    <string name="cd_gallery_open">Open Cinema Gallery</string>
+    <string name="cd_shutter_capture">Capture Photo or Record Video</string>
+    <string name="cd_switch_camera">Switch Front or Rear Camera</string>
+    <string name="cd_close_panel">Close Control Panel</string>
+    <string name="cd_back">Navigate Back</string>
+    <string name="cd_share_media">Share Media</string>
+    <string name="cd_delete_media">Delete Media</string>
+    <string name="cd_rename_media">Rename Media</string>
+    <string name="cd_info_media">View Media Technical Info</string>
+    <string name="cd_play_pause">Play or Pause Video</string>
+    <string name="log_flat_disclaimer">Flat / Log-Style GPU Profile (Rec.709 monitoring LUT optional)</string>
+    <string name="bokeh_disclaimer">Visual blur presets simulate shallow depth of field via on-device AI segmentation.</string>
+    <string name="thermal_warning_title">Thermal Protection Active</string>
+    <string name="thermal_warning_action">Switch to 1080p 30 FPS</string>
+</resources>

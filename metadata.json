@@ -1,0 +1,6 @@
+{
+  "name": "V60 Cinema Pro",
+  "description": "Professional native Android cinema camera engineered for Vivo V60e (V2513) with Camera2 manual controls, real-time OpenGL color grading, LOG/Flat profile, AI portrait video bokeh, and MediaCodec/MediaMuxer recording.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
